@@ -1,0 +1,299 @@
+---
+title: Bookshelf
+layout: base.njk
+---
+
+<script>
+    /**
+     * <book-entry> — one book on the shelf.
+     *
+     * Attributes:
+     *   title — the book's title, shown under the cover and in the notes dialog
+     *   cover — link to the cover image
+     *
+     * Children are the notes. They are slotted into a native <dialog>,
+     * which is opened as a popover entirely declaratively (popovertarget),
+     * so opening/closing/light-dismiss/escape need no imperative JS.
+     * When there are no children, the slot's fallback ("Nothing here...")
+     * is shown instead.
+     */
+    class BookEntry extends HTMLElement {
+        static observedAttributes = ["title", "cover"];
+
+        #cover = null;
+        #titles = [];
+
+        connectedCallback() {
+            if (this.shadowRoot) return;
+
+            this.attachShadow({ mode: "open" }).innerHTML = `
+                <style>
+                    :host {
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        gap: 0.75rem;
+                    }
+
+                    .invoker {
+                        appearance: none;
+                        border: none;
+                        background: none;
+                        padding: 0;
+                        cursor: pointer;
+                    }
+
+                    img {
+                        display: block;
+                        width: 180px;
+                        aspect-ratio: 2 / 3;
+                        object-fit: cover;
+                        border-radius: 4px;
+
+                        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+                        transition: transform 200ms;
+                    }
+
+                    .invoker:hover img,
+                    .invoker:focus-visible img {
+                        transform: scale(1.05);
+                    }
+
+                    .title {
+                        font-family: var(--font-family-en-heading), serif;
+                        font-weight: 400;
+                        color: var(--heading-text-color);
+                        text-align: center;
+                    }
+
+                    .notes {
+                        width: 480px;
+
+                        border: 1px solid var(--subtitle-text-color);
+                        border-radius: 8px;
+                        padding: 1.5rem;
+
+                        max-height: min(80dvh, 40rem);
+                        overflow-y: auto;
+
+                        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+                    }
+
+                    /* on small screens, cover the whole screen instead */
+                    @media (width <= 480px) {
+                        .notes {
+                            inset: 0;
+                            margin: 0;
+
+                            width: 100%;
+                            height: 100dvh;
+                            max-height: none;
+
+                            border: none;
+                            border-radius: 0;
+                            box-shadow: none;
+                        }
+                    }
+
+                    .notes:popover-open {
+                        display: block;
+                    }
+
+                    .notes::backdrop {
+                        background: rgba(0, 0, 0, 0.3);
+                    }
+
+                    .notes header {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 1rem;
+                        margin-bottom: 1rem;
+
+                        h3 {
+                            font-family: var(--font-family-en-heading), serif;
+                            font-weight: 400;
+                            color: var(--heading-text-color);
+                        }
+
+                        button {
+                            appearance: none;
+                            border: none;
+                            border-radius: 24px;
+                            background: crimson;
+                            padding: 4px;
+
+                            display: flex;
+
+                            color: white;
+                            cursor: pointer;
+
+                            svg {
+                                width: 1.25rem;
+                                height: 1.25rem;
+                            }
+
+                            &:hover {
+                                filter: brightness(0.85);
+                            }
+                        }
+                    }
+
+                    .body {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 1rem;
+
+                        .empty {
+                            margin-block: 0.5rem;
+
+                            font-size: 0.85em;
+                            font-style: italic;
+                            color: var(--subtitle-text-color);
+                            text-align: center;
+                        }
+                    }
+                </style>
+                <article>
+                    <button class="invoker" popovertarget="notes">
+                        <img part="cover" />
+                    </button>
+                    <h3 class="title" part="title"></h3>
+                    <dialog id="notes" class="notes" popover="auto" aria-labelledby="notes-title">
+                        <header>
+                            <h3 id="notes-title"></h3>
+                            <button popovertarget="notes" popovertargetaction="hide" aria-label="Close notes">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-x"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></svg>
+                            </button>
+                        </header>
+                        <div class="body"><slot><p class="empty">Nothing here...</p></slot></div>
+                    </dialog>
+                </article>
+            `;
+
+            this.#cover = this.shadowRoot.querySelector("img");
+            this.#titles = [...this.shadowRoot.querySelectorAll("h3")];
+            this.#sync();
+        }
+
+        attributeChangedCallback() {
+            this.#sync();
+        }
+
+        #sync() {
+            if (!this.shadowRoot) return;
+
+            const title = this.getAttribute("title") ?? "";
+            const cover = this.getAttribute("cover") ?? "";
+
+            for (const element of this.#titles) element.textContent = title;
+            this.#cover.src = cover;
+            this.#cover.alt = `Cover of ${title}`;
+            this.shadowRoot.querySelector(".invoker").setAttribute("aria-label", `Notes on ${title}`);
+        }
+    }
+
+    customElements.define("book-entry", BookEntry);
+</script>
+
+<style>
+    h1,h2,h3,h4,h5,h6,h7 {
+        font-family: var(--font-family-en-heading);
+        font-weight: 400;
+        color: var(--heading-text-color)
+    }
+
+    main {
+        width: clamp(0px, 80%, 85ch);
+        margin-inline: auto;
+
+        display: flex;
+        flex-direction: column;
+
+        gap: 2rem;
+
+        section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+    }
+
+    .bookshelf {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(calc((85ch - 4rem) / 3), 100%), 1fr));
+        gap: 2rem;
+
+        li {
+            list-style-type: none;
+        }
+    }
+</style>
+
+<main>
+
+<section id="about">
+<h1>My Bookshelf</h1>
+<p>Here you can find books that I have read and am currently reading, <small> <em>or have abandoned reading...</em></small></p>
+</section>
+
+<section id="now-reading">
+    <h2>Now Reading</h2>
+    <p>Here's all the things I am reading now, along with some notes on what I have read. Click on the covers to expose individual notes. In good days, this section only ever has one book. In bad days, this has many</p>
+
+    <ul class="bookshelf">
+       <li>
+           <book-entry title="Transformer" cover="https://covers.openlibrary.org/b/isbn/9781788160551-L.jpg">
+               <p>So far this book has provided more questions than answers, the recurrent theme seems to be that under the conditions of Earth, like if just thermodynamically favourable. This is rather close to the anthropic principle, and somehow discomforting and comforting at the same time</p>
+               <p>The core theme of the book so far seems to be about the Krebs cycle and how it is foundational to life on Earth. This is probably the first time I am interested in such a thing outside of the occasional organic chemistry class.</p>
+               <p>It is definitely admirable (and IMO underappreciated), the cleverness of Hans Krebs and many of his fellow biochemists. Science in the Early 20<sup>th</sup> Century, truly was something amazing</p>
+           </book-entry>
+       </li>
+    </ul>
+</section>
+
+<section id="have-read">
+    <h2>Have Read</h2>
+    <p>Here's all the things which I have read</p>
+
+    <ul class="bookshelf">
+        <li>
+            <book-entry title="The Demon-Haunted World" cover="https://covers.openlibrary.org/b/isbn/9780345409461-L.jpg">
+                <p>This is to date, one of the best books I have read on Science, not science as a subject, but science as a method of enquiry. Absolutely needed in today's world. The book lays down the fundamentals of what science is, and why you might want to study it. Better still, it establishes a conduct expected in science</p>
+            </book-entry>
+        </li>
+        <li>
+            <book-entry title="Power Sex and Suicide" cover="https://covers.openlibrary.org/b/isbn/9780199205646-L.jpg">
+                <p>The book tracks the rather impressive story behind the humble powerrhouses of the cell, once freeliving bacteria, mitochondria, seem to be at the heart of several mysteries of life. Introduced me to interesting ideas like the Ox Tox hypothesis and other ideas like Hydrogen fixation. It also lays the seeds for further reading which I do in Transformer.</p>
+                <p>Also an interesting name drop is Lynn Margulis who's ideas are also explored in this book.</p>
+            </book-entry>
+        </li>
+        <li>
+            <book-entry title="The Heroes of Olympus" cover="https://covers.openlibrary.org/b/isbn/9781423113393-L.jpg"></book-entry>
+        </li>
+       <li>
+           <book-entry title="Percy Jackson and the Olympians" cover="https://covers.openlibrary.org/b/isbn/9781405664387-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Animorphs (K.A. Applegate)" cover="https://covers.openlibrary.org/b/isbn/9780545291514-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Harry Potter" cover="https://covers.openlibrary.org/b/isbn/9780747532699-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Daughter of the Deep (Rick Riordan)" cover="https://covers.openlibrary.org/b/isbn/9781368077927-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Sapiens (Yuval Harari)" cover="https://covers.openlibrary.org/b/isbn/9780099590088-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="The Saxon Stories (Bernard Cornwell)" cover="https://covers.openlibrary.org/b/isbn/9780007338818-L.jpg"></book-entry>
+       </li>
+    </ul>
+    <p>This list is by no means complete, and there are several books I have forgotten</p>
+</section>
+
+<section id="credits">
+    <p>Very big thanks to <a href="https://openlibrary.org/">Open Library</a> for hosting all these covers, and saving me the trouble of finding and hosting them myself. I also used generative AI to find a lot of the covers I needed during the initial design of the page (since looking up every single book by title would have been quite the chore). I was also helped in the design of this page by Generative AI, the content is my own though.</p>
+</section>
+</main>

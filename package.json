@@ -6,7 +6,7 @@
 	"scripts": {
 		"dev": "npx @11ty/eleventy --serve",
 		"build": "./scripts/build.sh",
-		"weeknote": "./scripts/weeknotes.sh",
+		"weeknote": "node scripts/weeknotes.js",
 		"post": "./scripts/posts.sh"
 	},
 	"repository": {
