@@ -16,6 +16,9 @@ layout: base.njk
      * so opening/closing/light-dismiss/escape need no imperative JS.
      * When there are no children, the slot's fallback ("Nothing here...")
      * is shown instead.
+     *
+     * Each entry also decorates itself with a pastel colour and a slight
+     * tilt derived from its title, so every note opens as a different post-it.
      */
     class BookEntry extends HTMLElement {
         static observedAttributes = ["title", "cover"];
@@ -29,10 +32,17 @@ layout: base.njk
             this.attachShadow({ mode: "open" }).innerHTML = `
                 <style>
                     :host {
+                        --cover-width: 180px;
+
                         display: flex;
                         flex-direction: column;
                         align-items: center;
                         gap: 0.75rem;
+
+                        /* derived here (not in the page's :root) so that the
+                           per-instance --post-it-background set by #decorate()
+                           is the one that gets mixed */
+                        --post-it-header-background: color-mix(in srgb, var(--post-it-background) 80%, var(--heading-text-color));
                     }
 
                     .invoker {
@@ -45,7 +55,7 @@ layout: base.njk
 
                     img {
                         display: block;
-                        width: 180px;
+                        width: var(--cover-width);
                         aspect-ratio: 2 / 3;
                         object-fit: cover;
                         border-radius: 4px;
@@ -64,19 +74,29 @@ layout: base.njk
                         font-weight: 400;
                         color: var(--heading-text-color);
                         text-align: center;
+
+                        /* wrap at the cover's width, so the title stays
+                           centered under the book instead of the text
+                           centering against a wider box */
+                        max-width: var(--cover-width);
                     }
 
                     .notes {
                         width: 480px;
 
-                        border: 1px solid var(--subtitle-text-color);
-                        border-radius: 8px;
+                        border: none;
+                        border-radius: 0;
                         padding: 1.5rem;
+
+                        background: var(--post-it-background);
 
                         max-height: min(80dvh, 40rem);
                         overflow-y: auto;
 
-                        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+                        /* flat and slightly askew, like a post-it stuck to the desk.
+                           The tilt is varied per book by #decorate() */
+                        rotate: var(--post-it-skew, -2deg);
+                        box-shadow: 3px 6px 16px rgba(0, 0, 0, 0.3);
                     }
 
                     /* on small screens, cover the whole screen instead */
@@ -92,6 +112,8 @@ layout: base.njk
                             border: none;
                             border-radius: 0;
                             box-shadow: none;
+
+                            rotate: 0deg;
                         }
                     }
 
@@ -108,7 +130,12 @@ layout: base.njk
                         align-items: center;
                         justify-content: space-between;
                         gap: 1rem;
-                        margin-bottom: 1rem;
+
+                        /* stretch the darker strip edge-to-edge across the note */
+                        margin: -1.5rem -1.5rem 1rem;
+                        padding: 0.75rem 1.5rem;
+
+                        background: var(--post-it-header-background);
 
                         h3 {
                             font-family: var(--font-family-en-heading), serif;
@@ -120,7 +147,7 @@ layout: base.njk
                             appearance: none;
                             border: none;
                             border-radius: 24px;
-                            background: crimson;
+                            background: var(--heading-text-color);
                             padding: 4px;
 
                             display: flex;
@@ -190,6 +217,26 @@ layout: base.njk
             this.#cover.src = cover;
             this.#cover.alt = `Cover of ${title}`;
             this.shadowRoot.querySelector(".invoker").setAttribute("aria-label", `Notes on ${title}`);
+
+            this.#decorate(title);
+        }
+
+        /*
+         * Each book gets its own pastel colour and tilt, derived from a
+         * hash of its title so the look is stable across reloads.
+         */
+        static #PALETTE = ["--post-it-yellow", "--post-it-pink", "--post-it-blue", "--post-it-green", "--post-it-peach", "--post-it-mauve"];
+
+        #decorate(title) {
+            let hash = 0;
+            for (const char of title) hash = (hash * 31 + char.codePointAt(0)) | 0;
+
+            const palette = BookEntry.#PALETTE;
+            this.style.setProperty("--post-it-background", `var(${palette[Math.abs(hash) % palette.length]})`);
+
+            /* a tilt between 0.75deg and 3deg, alternating direction */
+            const tilt = ((hash >>> 4) % 10) * 0.25 + 0.75;
+            this.style.setProperty("--post-it-skew", `${hash & 1 ? tilt : -tilt}deg`);
         }
     }
 
@@ -197,6 +244,22 @@ layout: base.njk
 </script>
 
 <style>
+    :root {
+        /* pastel post-it palette for the book notes popovers.
+           <book-entry> picks one per book (see its #decorate), so the
+           --post-it-* values below are varied per instance. The darker
+           title strip is derived in the shadow DOM (see :host) so that it
+           reacts to the per-instance colour. */
+        --post-it-yellow: rgb(255, 244, 189);
+        --post-it-pink: rgb(255, 228, 225);
+        --post-it-blue: rgb(219, 234, 254);
+        --post-it-green: rgb(220, 245, 221);
+        --post-it-peach: rgb(255, 236, 210);
+        --post-it-mauve: rgb(240, 231, 248);
+
+        --post-it-background: var(--post-it-yellow);
+    }
+
     h1,h2,h3,h4,h5,h6,h7 {
         font-family: var(--font-family-en-heading);
         font-weight: 400;
@@ -230,7 +293,10 @@ layout: base.njk
     }
 </style>
 
+
+
 <main>
+{% include "./templates/components/header.njk" %}
 
 <section id="about">
 <h1>My Bookshelf</h1>
@@ -287,7 +353,10 @@ layout: base.njk
            <book-entry title="Sapiens (Yuval Harari)" cover="https://covers.openlibrary.org/b/isbn/9780099590088-L.jpg"></book-entry>
        </li>
        <li>
-           <book-entry title="The Saxon Stories (Bernard Cornwell)" cover="https://covers.openlibrary.org/b/isbn/9780007338818-L.jpg"></book-entry>
+           <book-entry title="The Saxon Stories (Bernard Cornwell)" cover="https://covers.openlibrary.org/b/isbn/9780007338818-L.jpg">
+               <p>This is possibly the peak of historical fiction I have ever read. The Saxon Stories explore the tumult behind the formation of England as one Christian Kingdom from a patchwork of Anglo-Saxon, Danish and even some Celtic kingdoms. The many figures in this are likeable, especially Uhtred, son of Uhtred.</p>
+               <p>Every time I read this I have a desire to play Assassin's Creed: Valhalla. And then every time I play Assassin's Creed Valhalla, I am reminded of how garbage Ubisoft's game design is and want to pick up the book. It's a vicious cycle. I can't stop, please help</p>
+           </book-entry>
        </li>
     </ul>
     <p>This list is by no means complete, and there are several books I have forgotten</p>
