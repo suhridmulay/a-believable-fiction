@@ -93,5 +93,11 @@ export default function (eleventyConfig) {
 	}
 
 	// copy over assets (images and the like)
-	eleventyConfig.addPassthroughCopy("assets");
+  eleventyConfig.addPassthroughCopy("assets");
+
+  // put all styles in the head tag
+  eleventyConfig.addBundle("css", {
+    bundleHTMLContentFromSelector: "style",
+    hoist: true,
+  })
 }

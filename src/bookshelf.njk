@@ -1,0 +1,368 @@
+---
+title: Bookshelf
+layout: base.njk
+---
+
+<script>
+    /**
+     * <book-entry> — one book on the shelf.
+     *
+     * Attributes:
+     *   title — the book's title, shown under the cover and in the notes dialog
+     *   cover — link to the cover image
+     *
+     * Children are the notes. They are slotted into a native <dialog>,
+     * which is opened as a popover entirely declaratively (popovertarget),
+     * so opening/closing/light-dismiss/escape need no imperative JS.
+     * When there are no children, the slot's fallback ("Nothing here...")
+     * is shown instead.
+     *
+     * Each entry also decorates itself with a pastel colour and a slight
+     * tilt derived from its title, so every note opens as a different post-it.
+     */
+    class BookEntry extends HTMLElement {
+        static observedAttributes = ["title", "cover"];
+
+        #cover = null;
+        #titles = [];
+
+        connectedCallback() {
+            if (this.shadowRoot) return;
+
+            this.attachShadow({ mode: "open" }).innerHTML = `
+                <style>
+                    :host {
+                        --cover-width: 180px;
+
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        gap: 0.75rem;
+
+                        /* derived here (not in the page's :root) so that the
+                           per-instance --post-it-background set by #decorate()
+                           is the one that gets mixed */
+                        --post-it-header-background: color-mix(in srgb, var(--post-it-background) 80%, var(--heading-text-color));
+                    }
+
+                    .invoker {
+                        appearance: none;
+                        border: none;
+                        background: none;
+                        padding: 0;
+                        cursor: pointer;
+                    }
+
+                    img {
+                        display: block;
+                        width: var(--cover-width);
+                        aspect-ratio: 2 / 3;
+                        object-fit: cover;
+                        border-radius: 4px;
+
+                        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+                        transition: transform 200ms;
+                    }
+
+                    .invoker:hover img,
+                    .invoker:focus-visible img {
+                        transform: scale(1.05);
+                    }
+
+                    .title {
+                        font-family: var(--font-family-en-heading), serif;
+                        font-weight: 400;
+                        color: var(--heading-text-color);
+                        text-align: center;
+
+                        /* wrap at the cover's width, so the title stays
+                           centered under the book instead of the text
+                           centering against a wider box */
+                        max-width: var(--cover-width);
+                    }
+
+                    .notes {
+                        width: 480px;
+
+                        border: none;
+                        border-radius: 0;
+                        padding: 1.5rem;
+
+                        background: var(--post-it-background);
+
+                        max-height: min(80dvh, 40rem);
+                        overflow-y: auto;
+
+                        /* flat and slightly askew, like a post-it stuck to the desk.
+                           The tilt is varied per book by #decorate() */
+                        rotate: var(--post-it-skew, -2deg);
+                        box-shadow: 3px 6px 16px rgba(0, 0, 0, 0.3);
+                    }
+
+                    /* on small screens, cover the whole screen instead */
+                    @media (width <= 480px) {
+                        .notes {
+                            inset: 0;
+                            margin: 0;
+
+                            width: 100%;
+                            height: 100dvh;
+                            max-height: none;
+
+                            border: none;
+                            border-radius: 0;
+                            box-shadow: none;
+
+                            rotate: 0deg;
+                        }
+                    }
+
+                    .notes:popover-open {
+                        display: block;
+                    }
+
+                    .notes::backdrop {
+                        background: rgba(0, 0, 0, 0.3);
+                    }
+
+                    .notes header {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 1rem;
+
+                        /* stretch the darker strip edge-to-edge across the note */
+                        margin: -1.5rem -1.5rem 1rem;
+                        padding: 0.75rem 1.5rem;
+
+                        background: var(--post-it-header-background);
+
+                        h3 {
+                            font-family: var(--font-family-en-heading), serif;
+                            font-weight: 400;
+                            color: var(--heading-text-color);
+                        }
+
+                        button {
+                            appearance: none;
+                            border: none;
+                            border-radius: 24px;
+                            background: var(--heading-text-color);
+                            padding: 4px;
+
+                            display: flex;
+
+                            color: white;
+                            cursor: pointer;
+
+                            svg {
+                                width: 1.25rem;
+                                height: 1.25rem;
+                            }
+
+                            &:hover {
+                                filter: brightness(0.85);
+                            }
+                        }
+                    }
+
+                    .body {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 1rem;
+
+                        .empty {
+                            margin-block: 0.5rem;
+
+                            font-size: 0.85em;
+                            font-style: italic;
+                            color: var(--subtitle-text-color);
+                            text-align: center;
+                        }
+                    }
+                </style>
+                <article>
+                    <button class="invoker" popovertarget="notes">
+                        <img part="cover" />
+                    </button>
+                    <h3 class="title" part="title"></h3>
+                    <dialog id="notes" class="notes" popover="auto" aria-labelledby="notes-title">
+                        <header>
+                            <h3 id="notes-title"></h3>
+                            <button popovertarget="notes" popovertargetaction="hide" aria-label="Close notes">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-x"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></svg>
+                            </button>
+                        </header>
+                        <div class="body"><slot><p class="empty">Nothing here...</p></slot></div>
+                    </dialog>
+                </article>
+            `;
+
+            this.#cover = this.shadowRoot.querySelector("img");
+            this.#titles = [...this.shadowRoot.querySelectorAll("h3")];
+            this.#sync();
+        }
+
+        attributeChangedCallback() {
+            this.#sync();
+        }
+
+        #sync() {
+            if (!this.shadowRoot) return;
+
+            const title = this.getAttribute("title") ?? "";
+            const cover = this.getAttribute("cover") ?? "";
+
+            for (const element of this.#titles) element.textContent = title;
+            this.#cover.src = cover;
+            this.#cover.alt = `Cover of ${title}`;
+            this.shadowRoot.querySelector(".invoker").setAttribute("aria-label", `Notes on ${title}`);
+
+            this.#decorate(title);
+        }
+
+        /*
+         * Each book gets its own pastel colour and tilt, derived from a
+         * hash of its title so the look is stable across reloads.
+         */
+        static #PALETTE = ["--post-it-yellow", "--post-it-pink", "--post-it-blue", "--post-it-green", "--post-it-peach", "--post-it-mauve"];
+
+        #decorate(title) {
+            let hash = 0;
+            for (const char of title) hash = (hash * 31 + char.codePointAt(0)) | 0;
+
+            const palette = BookEntry.#PALETTE;
+            this.style.setProperty("--post-it-background", `var(${palette[Math.abs(hash) % palette.length]})`);
+
+            /* a tilt between 0.75deg and 3deg, alternating direction */
+            const tilt = ((hash >>> 4) % 10) * 0.25 + 0.75;
+            this.style.setProperty("--post-it-skew", `${hash & 1 ? tilt : -tilt}deg`);
+        }
+    }
+
+    customElements.define("book-entry", BookEntry);
+</script>
+
+<style>
+    :root {
+        /* pastel post-it palette for the book notes popovers.
+           <book-entry> picks one per book (see its #decorate), so the
+           --post-it-* values below are varied per instance. The darker
+           title strip is derived in the shadow DOM (see :host) so that it
+           reacts to the per-instance colour. */
+        --post-it-yellow: rgb(255, 244, 189);
+        --post-it-pink: rgb(255, 228, 225);
+        --post-it-blue: rgb(219, 234, 254);
+        --post-it-green: rgb(220, 245, 221);
+        --post-it-peach: rgb(255, 236, 210);
+        --post-it-mauve: rgb(240, 231, 248);
+
+        --post-it-background: var(--post-it-yellow);
+    }
+
+    h1,h2,h3,h4,h5,h6,h7 {
+        font-family: var(--font-family-en-heading);
+        font-weight: 400;
+        color: var(--heading-text-color)
+    }
+
+    main {
+        width: clamp(0px, 80%, 85ch);
+        margin-inline: auto;
+
+        display: flex;
+        flex-direction: column;
+
+        gap: 2rem;
+
+        section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+    }
+
+    .bookshelf {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(calc((85ch - 4rem) / 3), 100%), 1fr));
+        gap: 2rem;
+
+        li {
+            list-style-type: none;
+        }
+    }
+</style>
+
+
+
+<main>
+{% include "./templates/components/header.njk" %}
+
+<section id="about">
+<h1>My Bookshelf</h1>
+<p>Here you can find books that I have read and am currently reading, <small> <em>or have abandoned reading...</em></small></p>
+</section>
+
+<section id="now-reading">
+    <h2>Now Reading</h2>
+    <p>Here's all the things I am reading now, along with some notes on what I have read. Click on the covers to expose individual notes. In good days, this section only ever has one book. In bad days, this has many</p>
+
+    <ul class="bookshelf">
+       <li>
+           <book-entry title="Transformer" cover="https://covers.openlibrary.org/b/isbn/9781788160551-L.jpg">
+               <p>So far this book has provided more questions than answers, the recurrent theme seems to be that under the conditions of Earth, like if just thermodynamically favourable. This is rather close to the anthropic principle, and somehow discomforting and comforting at the same time</p>
+               <p>The core theme of the book so far seems to be about the Krebs cycle and how it is foundational to life on Earth. This is probably the first time I am interested in such a thing outside of the occasional organic chemistry class.</p>
+               <p>It is definitely admirable (and IMO underappreciated), the cleverness of Hans Krebs and many of his fellow biochemists. Science in the Early 20<sup>th</sup> Century, truly was something amazing</p>
+           </book-entry>
+       </li>
+    </ul>
+</section>
+
+<section id="have-read">
+    <h2>Have Read</h2>
+    <p>Here's all the things which I have read</p>
+
+    <ul class="bookshelf">
+        <li>
+            <book-entry title="The Demon-Haunted World" cover="https://covers.openlibrary.org/b/isbn/9780345409461-L.jpg">
+                <p>This is to date, one of the best books I have read on Science, not science as a subject, but science as a method of enquiry. Absolutely needed in today's world. The book lays down the fundamentals of what science is, and why you might want to study it. Better still, it establishes a conduct expected in science</p>
+            </book-entry>
+        </li>
+        <li>
+            <book-entry title="Power Sex and Suicide" cover="https://covers.openlibrary.org/b/isbn/9780199205646-L.jpg">
+                <p>The book tracks the rather impressive story behind the humble powerrhouses of the cell, once freeliving bacteria, mitochondria, seem to be at the heart of several mysteries of life. Introduced me to interesting ideas like the Ox Tox hypothesis and other ideas like Hydrogen fixation. It also lays the seeds for further reading which I do in Transformer.</p>
+                <p>Also an interesting name drop is Lynn Margulis who's ideas are also explored in this book.</p>
+            </book-entry>
+        </li>
+        <li>
+            <book-entry title="The Heroes of Olympus" cover="https://covers.openlibrary.org/b/isbn/9781423113393-L.jpg"></book-entry>
+        </li>
+       <li>
+           <book-entry title="Percy Jackson and the Olympians" cover="https://covers.openlibrary.org/b/isbn/9781405664387-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Animorphs (K.A. Applegate)" cover="https://covers.openlibrary.org/b/isbn/9780545291514-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Harry Potter" cover="https://covers.openlibrary.org/b/isbn/9780747532699-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Daughter of the Deep (Rick Riordan)" cover="https://covers.openlibrary.org/b/isbn/9781368077927-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="Sapiens (Yuval Harari)" cover="https://covers.openlibrary.org/b/isbn/9780099590088-L.jpg"></book-entry>
+       </li>
+       <li>
+           <book-entry title="The Saxon Stories (Bernard Cornwell)" cover="https://covers.openlibrary.org/b/isbn/9780007338818-L.jpg">
+               <p>This is possibly the peak of historical fiction I have ever read. The Saxon Stories explore the tumult behind the formation of England as one Christian Kingdom from a patchwork of Anglo-Saxon, Danish and even some Celtic kingdoms. The many figures in this are likeable, especially Uhtred, son of Uhtred.</p>
+               <p>Every time I read this I have a desire to play Assassin's Creed: Valhalla. And then every time I play Assassin's Creed Valhalla, I am reminded of how garbage Ubisoft's game design is and want to pick up the book. It's a vicious cycle. I can't stop, please help</p>
+           </book-entry>
+       </li>
+    </ul>
+    <p>This list is by no means complete, and there are several books I have forgotten</p>
+</section>
+
+<section id="credits">
+    <p>Very big thanks to <a href="https://openlibrary.org/">Open Library</a> for hosting all these covers, and saving me the trouble of finding and hosting them myself. I also used generative AI to find a lot of the covers I needed during the initial design of the page (since looking up every single book by title would have been quite the chore). I was also helped in the design of this page by Generative AI, the content is my own though.</p>
+</section>
+</main>
